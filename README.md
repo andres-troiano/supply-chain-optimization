@@ -59,6 +59,18 @@ Stage 1 prepares a clean, weekly, feature-rich dataset from the raw M5 CSVs.
 - Exports: final parquet + JSON schema; optional profiling HTML report.
 - Logging: progress printed at INFO by default; control with `--log-level`.
 
+## Dataset identifiers (M5)
+
+- `cat_id`: top-level product category (e.g., `FOODS`, `HOBBIES`, `HOUSEHOLD`).
+- `dept_id`: subcategory within a category (e.g., `FOODS_1`, `HOBBIES_2`). Each department belongs to exactly one category.
+- `item_id`: unique SKU identifier (e.g., `FOODS_1_001`). Each item maps to one `dept_id` and `cat_id`.
+- `state_id`: state where a store operates (e.g., `CA`, `TX`, `WI`). Used for SNAP flags.
+- `store_id`: specific store code (e.g., `CA_1`, `TX_2`), which implies a `state_id`.
+
+Hierarchy:
+- Category (`cat_id`) → Department (`dept_id`) → Item (`item_id`)
+- State (`state_id`) → Store (`store_id`)
+
 ## Config
 Edit `config/data_config.yaml` to adjust paths, lag windows, and split settings.
 
