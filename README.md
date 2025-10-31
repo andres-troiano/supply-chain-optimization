@@ -6,8 +6,8 @@ End-to-end pipeline to prepare the M5 dataset (Stage 1), then forecast and optim
 
 1) Python environment
 ```bash
-actiondir="/home/andres/Documents/supply-chain"
-cd "$actiondir"
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
