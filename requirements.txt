@@ -1,6 +1,6 @@
 pandas==2.3.3
 numpy==1.26
-pyarrow==22.0.0
+pyarrow==21.0.0
 ydata-profiling>=4.6
 tqdm==4.66
 PyYAML==6.0

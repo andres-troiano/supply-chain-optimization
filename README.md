@@ -71,7 +71,7 @@ Hierarchy:
 - Category (`cat_id`) → Department (`dept_id`) → Item (`item_id`)
 - State (`state_id`) → Store (`store_id`)
 
-## Stage 2 — Baseline forecasting (LightGBM)
+## Stage 2 - Baseline forecasting (LightGBM)
 
 Train baseline and quantile models:
 ```bash
