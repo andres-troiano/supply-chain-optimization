@@ -1,0 +1,31 @@
+data:
+  processed_parquet: data/processed/m5_weekly.parquet
+  date_col: week_start_date
+  id_cols: [store_id, item_id]
+  target_col: weekly_sales
+
+split:
+  train_end: 2014-04-01
+  val_weeks: 12
+  test_weeks: 8
+
+model:
+  horizon_weeks: 4
+  features_exclude: [id, state_id, event_name_1, event_type_1, event_name_2, event_type_2]
+  categorical_code_cols: [store_id_id, dept_id_id, cat_id_id, item_id_id]
+  params:
+    objective: regression
+    num_leaves: 64
+    learning_rate: 0.05
+    n_estimators: 500
+    feature_fraction: 0.8
+    n_jobs: -1
+
+quantiles:
+  enabled: true
+  alphas: [0.5, 0.9]
+
+mlflow:
+  enabled: false
+  experiment: baseline-lightgbm
+

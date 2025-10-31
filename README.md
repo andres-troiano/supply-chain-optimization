@@ -71,25 +71,42 @@ Hierarchy:
 - Category (`cat_id`) → Department (`dept_id`) → Item (`item_id`)
 - State (`state_id`) → Store (`store_id`)
 
+## Stage 2 — Baseline forecasting (LightGBM)
+
+Train baseline and quantile models:
+```bash
+python -m src.models.train_lightgbm --config config/model_config.yaml
+```
+
+Artifacts:
+- Models: `models/lightgbm_baseline.pkl`, `models/lightgbm_p50.pkl`, `models/lightgbm_p90.pkl`
+- Reports: `reports/metrics_baseline.json`, `reports/feature_importance.png`, `reports/forecast_baseline.png`
+
 ## Config
-Edit `config/data_config.yaml` to adjust paths, lag windows, and split settings.
+- `config/data_config.yaml` for dataset and split basics.
+- `config/model_config.yaml` for horizon, features, and model params.
 
 ## Repo layout
 ```text
 supply-chain/
 ├── config/
 │   └── data_config.yaml
+│   └── model_config.yaml
 ├── data/
 │   ├── raw/                 # place M5 CSVs here
 │   └── processed/           # parquet + schema outputs
 ├── notebooks/
-│   └── 01_data_preparation.ipynb
+│   ├── 01_data_preparation.ipynb
+│   └── 02_baseline_forecasting.ipynb
 ├── src/
 │   ├── data/
 │   │   ├── load_m5.py
 │   │   └── aggregate_weekly.py
-│   └── features/
-│       └── build_features.py
+│   ├── features/
+│   │   └── build_features.py
+│   └── models/
+│       ├── train_lightgbm.py
+│       └── evaluate_forecast.py
 ├── requirements.txt
 └── README.md
 ```

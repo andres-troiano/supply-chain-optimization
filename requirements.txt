@@ -7,3 +7,6 @@ PyYAML==6.0
 matplotlib==3.10.0
 seaborn==0.13.2
 ipykernel==6.29
+lightgbm==4.5.0
+scikit-learn==1.5.2
+mlflow==3.4.0
