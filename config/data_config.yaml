@@ -1,0 +1,32 @@
+raw_data_dir: data/raw
+processed_data_dir: data/processed
+output_parquet: data/processed/m5_weekly.parquet
+schema_output: data/processed/m5_weekly_schema.json
+encodings_output: config/encodings.json
+
+files:
+  calendar: data/raw/calendar.csv
+  sales: data/raw/sales_train_validation.csv
+  prices: data/raw/sell_prices.csv
+
+aggregation:
+  # Use M5 weekly number (wm_yr_wk) as the canonical week key
+  week_key: wm_yr_wk
+  # Name for the derived date representing the start of each week
+  week_start_date_col: week_start_date
+
+features:
+  lags: [1, 2, 4, 8, 12]
+  rolling_windows: [4, 12]
+  price_lookback_weeks: 8
+
+splits:
+  # ISO date strings; adjust as needed after first run/EDA
+  train_end: 2014-04-01
+  val_weeks: 12
+  test_weeks: 8
+
+runtime:
+  # If true, attempt to generate a basic ydata-profiling report
+  generate_profile_report: false
+  profile_report_output: reports/eda_overview.html

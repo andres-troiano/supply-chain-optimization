@@ -1,0 +1,9 @@
+pandas>=2.1
+numpy>=1.26
+pyarrow>=14.0
+ydata-profiling>=4.6
+tqdm>=4.66
+PyYAML>=6.0
+matplotlib>=3.8
+seaborn>=0.13
+

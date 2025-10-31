@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Virtual environments & tooling
+.venv/
+venv/
+env/
+.env
+.python-version
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Build/dist
+build/
+dist/
+*.egg-info/
+
+# Data & artifacts
+data/raw/
+data/processed/
+reports/
+models/
+mlruns/
+
+# Generated configs
+config/encodings.json
+
+# Logs
+*.log
+
+overview.md
+stage*.md
