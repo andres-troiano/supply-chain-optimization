@@ -23,7 +23,7 @@ kaggle competitions download -c m5-forecasting-accuracy -p data/raw
 unzip -o data/raw/m5-forecasting-accuracy.zip -d data/raw
 ```
 
-3) Build dataset
+3) Build dataset (ETL)
 - Base weekly (no engineered features):
 ```bash
 python -m src.data.aggregate_weekly --config config/data_config.yaml
@@ -39,6 +39,25 @@ Outputs:
 - `data/processed/m5_weekly_schema.json`
 - `config/encodings.json`
 - Optional HTML report: enable `runtime.generate_profile_report` in `config/data_config.yaml`
+
+## ETL Process
+
+Stage 1 prepares a clean, weekly, feature-rich dataset from the raw M5 CSVs.
+
+- Load raw files with memory-friendly dtypes (daily `d_*` columns downcast to `int16`).
+- Aggregate daily → weekly without creating a huge daily-long table:
+  - Use `calendar.csv` to group days by `wm_yr_wk` and sum each week's daily columns per row (store × item).
+  - Attach week-level metadata: week start date and SNAP flags; compute a store-state `snap_flag`.
+- Merge weekly average price per `store_id × item_id × wm_yr_wk`.
+- Feature engineering (when `--with-features`):
+  - Lags of target (`weekly_sales`): 1, 2, 4, 8, 12 weeks.
+  - Rolling mean/std (windows 4, 12 weeks).
+  - Calendar features: weekofyear, year, month, quarter, sine/cosine encoding for weekofyear.
+  - Price features: `price_change_rate`, `is_discounted` vs rolling median price.
+  - Categorical encodings to integer IDs for `store_id`, `dept_id`, `cat_id`, `item_id` and save `config/encodings.json`.
+- Missing handling: price forward-fill within series, fill missing `weekly_sales` with 0, fill missing event fields with `none`.
+- Exports: final parquet + JSON schema; optional profiling HTML report.
+- Logging: progress printed at INFO by default; control with `--log-level`.
 
 ## Config
 Edit `config/data_config.yaml` to adjust paths, lag windows, and split settings.
