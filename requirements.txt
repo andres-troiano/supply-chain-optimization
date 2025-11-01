@@ -10,3 +10,8 @@ ipykernel==6.29
 lightgbm==4.5.0
 scikit-learn==1.5.2
 mlflow==3.4.0
+torch==2.2.2+cpu
+--extra-index-url https://download.pytorch.org/whl/cpu
+pytorch-lightning==2.5.4
+torchmetrics==1.8.1
+pytorch-forecasting==1.4.0

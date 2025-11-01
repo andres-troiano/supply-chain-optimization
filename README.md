@@ -14,6 +14,7 @@ supply-chain/
 ├── notebooks/
 │   ├── 01_data_preparation.ipynb
 │   └── 02_baseline_forecasting.ipynb
+│   └── 03_deep_forecasting.ipynb
 ├── src/
 │   ├── data/
 │   │   ├── load_m5.py
@@ -23,6 +24,7 @@ supply-chain/
 │   └── models/
 │       ├── train_lightgbm.py
 │       └── evaluate_forecast.py
+│       └── train_tft.py
 ├── requirements.txt
 └── README.md
 ```
@@ -124,7 +126,7 @@ Stage 1 prepares a clean, weekly, feature-rich dataset from the raw M5 CSVs.
 
 Train baseline and quantile models:
 ```bash
-python -m src.models.train_lightgbm --config config/model_config.yaml
+python -m src.models.train_lightgbm --config config/model_config.yaml --log-level INFO
 ```
 
 Artifacts:
@@ -162,6 +164,17 @@ Additional advanced features (e.g., activity indicators, price–sales interacti
 2. Compare results (RMSE, sMAPE, MASE) against the LightGBM baseline to quantify improvements.
 3. Integrate uncertainty quantiles (P50/P90) into downstream inventory-optimization stages.
 
+
+## Stage 3 - Deep forecasting (TFT)
+
+Train a Temporal Fusion Transformer over all series:
+```bash
+python -m src.models.train_tft --config config/deep_model_config.yaml --log-level INFO
+```
+
+Artifacts:
+- Model checkpoint: `models/tft_model.ckpt` (managed by trainer)
+- Reports: `reports/metrics_deep.json`, `reports/forecast_deep.png`
 
 ## Notes
 - Large artifacts and raw data are ignored via `.gitignore`.

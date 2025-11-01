@@ -1,0 +1,37 @@
+data:
+  parquet: data/processed/m5_weekly.parquet
+  date_col: week_start_date
+  id_cols_encoded: [store_id_id, item_id_id]
+  target_col: weekly_sales
+  time_index: wm_yr_wk  # integer weekly index
+
+split:
+  train_end: 2014-04-01
+  val_weeks: 12
+  test_weeks: 8
+
+dataset:
+  encoder_length: 52
+  prediction_length: 4
+  static_categoricals: [store_id_id, dept_id_id, cat_id_id, item_id_id]
+  time_varying_known_reals: [weekofyear, month, quarter, week_sin, week_cos, avg_price, is_event_week, weeks_since_event, weeks_until_event]
+  time_varying_known_categoricals: []
+  time_varying_unknown_reals: [weekly_sales, lag_1, lag_2, lag_4, lag_8, lag_12, lag_26, lag_52, rolling_mean_4, rolling_mean_12, rolling_mean_26, rolling_mean_52, price_change_rate, dept_roll_mean_4, dept_roll_mean_12, store_roll_mean_4, store_roll_mean_12]
+
+trainer:
+  max_epochs: 10
+  batch_size: 256
+  gradient_clip_val: 0.1
+  num_workers: 2
+  precision: 32
+
+model:
+  hidden_size: 64
+  attention_head_size: 4
+  dropout: 0.1
+  learning_rate: 3e-4
+  loss_quantiles: [0.1, 0.5, 0.9]
+
+runtime:
+  logs_dir: reports/
+  models_dir: models/
