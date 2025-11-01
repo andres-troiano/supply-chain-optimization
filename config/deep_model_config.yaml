@@ -35,3 +35,8 @@ model:
 runtime:
   logs_dir: reports/
   models_dir: models/
+
+subset:
+  enabled: true       # set true to reduce memory footprint
+  max_series: 1000     # keep top-K series by volume (0 to disable)
+  last_weeks: 104      # keep only last N weeks (0 to disable)
