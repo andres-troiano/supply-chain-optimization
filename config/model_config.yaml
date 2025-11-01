@@ -14,7 +14,8 @@ model:
   features_exclude: [id, state_id, event_name_1, event_type_1, event_name_2, event_type_2]
   categorical_code_cols: [store_id_id, dept_id_id, cat_id_id, item_id_id]
   params:
-    objective: regression
+    objective: tweedie
+    tweedie_variance_power: 1.2
     num_leaves: 64
     learning_rate: 0.05
     n_estimators: 500

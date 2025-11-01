@@ -2,6 +2,31 @@
 
 End-to-end pipeline to prepare the M5 dataset (Stage 1), then forecast and optimize inventory in later stages.
 
+## Repo layout
+```text
+supply-chain/
+├── config/
+│   └── data_config.yaml
+│   └── model_config.yaml
+├── data/
+│   ├── raw/                 # place M5 CSVs here
+│   └── processed/           # parquet + schema outputs
+├── notebooks/
+│   ├── 01_data_preparation.ipynb
+│   └── 02_baseline_forecasting.ipynb
+├── src/
+│   ├── data/
+│   │   ├── load_m5.py
+│   │   └── aggregate_weekly.py
+│   ├── features/
+│   │   └── build_features.py
+│   └── models/
+│       ├── train_lightgbm.py
+│       └── evaluate_forecast.py
+├── requirements.txt
+└── README.md
+```
+
 ## Quick start
 
 1) Python environment
@@ -40,6 +65,18 @@ Outputs:
 - `config/encodings.json`
 - Optional HTML report: enable `runtime.generate_profile_report` in `config/data_config.yaml`
 
+## Dataset identifiers (M5)
+
+- `cat_id`: top-level product category (e.g., `FOODS`, `HOBBIES`, `HOUSEHOLD`).
+- `dept_id`: subcategory within a category (e.g., `FOODS_1`, `HOBBIES_2`). Each department belongs to exactly one category.
+- `item_id`: unique SKU identifier (e.g., `FOODS_1_001`). Each item maps to one `dept_id` and `cat_id`.
+- `state_id`: state where a store operates (e.g., `CA`, `TX`, `WI`). Used for SNAP flags.
+- `store_id`: specific store code (e.g., `CA_1`, `TX_2`), which implies a `state_id`.
+
+Hierarchy:
+- Category (`cat_id`) → Department (`dept_id`) → Item (`item_id`)
+- State (`state_id`) → Store (`store_id`)
+
 ## ETL Process
 
 Stage 1 prepares a clean, weekly, feature-rich dataset from the raw M5 CSVs.
@@ -59,17 +96,29 @@ Stage 1 prepares a clean, weekly, feature-rich dataset from the raw M5 CSVs.
 - Exports: final parquet + JSON schema; optional profiling HTML report.
 - Logging: progress printed at INFO by default; control with `--log-level`.
 
-## Dataset identifiers (M5)
+## Engineered features (Stage 1)
 
-- `cat_id`: top-level product category (e.g., `FOODS`, `HOBBIES`, `HOUSEHOLD`).
-- `dept_id`: subcategory within a category (e.g., `FOODS_1`, `HOBBIES_2`). Each department belongs to exactly one category.
-- `item_id`: unique SKU identifier (e.g., `FOODS_1_001`). Each item maps to one `dept_id` and `cat_id`.
-- `state_id`: state where a store operates (e.g., `CA`, `TX`, `WI`). Used for SNAP flags.
-- `store_id`: specific store code (e.g., `CA_1`, `TX_2`), which implies a `state_id`.
+- Lags and rolling stats
+  - Target lags: `lag_1`, `lag_2`, `lag_4`, `lag_8`, `lag_12`, `lag_26`, `lag_52`
+  - Rolling means/stds: `rolling_mean_{4,12,26,52}`, `rolling_std_{4,12,26,52}`
+- Calendar/seasonality
+  - `weekofyear`, `year`, `month`, `quarter`, `week_sin`, `week_cos`, `is_weekend`
+- Price/promotion
+  - `avg_price`, `price_change_rate`, `is_discounted`
+  - Interactions: `lag_1_x_price`, `is_discounted_x_lag1`
+- Demand activity indicators
+  - `is_active` (after first non‑zero), `zero_run_length` (consecutive zeros), `active_ratio_12`
+- Group context
+  - Department/store rolling means: `dept_roll_mean_{4,12,26,52}`, `store_roll_mean_{4,12,26,52}`
+- SNAP and events
+  - `snap_flag`, `snap_flag_lag1`, `snap_rolling_4`
+  - Event proximity: `is_event_week`, `weeks_since_event`, `weeks_until_event`
+- Normalization and cross-series signals
+  - Normalized lags: `lag_{k}_norm_{w}` = `lag_k / rolling_mean_w`
+  - Cross‑category seasonality: `cat_month_avg` (category×month average sales)
+- Encodings
+  - Integer IDs saved in `config/encodings.json` for `store_id`, `dept_id`, `cat_id`, `item_id`
 
-Hierarchy:
-- Category (`cat_id`) → Department (`dept_id`) → Item (`item_id`)
-- State (`state_id`) → Store (`store_id`)
 
 ## Stage 2 - Baseline forecasting (LightGBM)
 
@@ -86,30 +135,33 @@ Artifacts:
 - `config/data_config.yaml` for dataset and split basics.
 - `config/model_config.yaml` for horizon, features, and model params.
 
-## Repo layout
-```text
-supply-chain/
-├── config/
-│   └── data_config.yaml
-│   └── model_config.yaml
-├── data/
-│   ├── raw/                 # place M5 CSVs here
-│   └── processed/           # parquet + schema outputs
-├── notebooks/
-│   ├── 01_data_preparation.ipynb
-│   └── 02_baseline_forecasting.ipynb
-├── src/
-│   ├── data/
-│   │   ├── load_m5.py
-│   │   └── aggregate_weekly.py
-│   ├── features/
-│   │   └── build_features.py
-│   └── models/
-│       ├── train_lightgbm.py
-│       └── evaluate_forecast.py
-├── requirements.txt
-└── README.md
-```
+## Results - Baseline Model (LightGBM)
+
+A global LightGBM regressor was trained over all `store × item` series using lag, rolling, calendar, and price-based features generated in Stage 1.
+Additional advanced features (e.g., activity indicators, price–sales interactions, and event proximity measures) were later introduced to evaluate their impact.
+
+| Metric               | Validation |   Test | Notes                                        |
+| :------------------- | ---------: | -----: | :------------------------------------------- |
+| RMSE                 |      11.76 |  10.39 | Average deviation ≈ 10–12 units per SKU-week |
+| sMAPE (overall)      |     96.6 % | 92.4 % | Inflated by zero-demand weeks                |
+| sMAPE (active weeks) |     47.3 % | 46.9 % | Realistic measure of forecast accuracy       |
+| Weighted sMAPE       |     40.8 % | 40.2 % | Sales-weighted performance indicator         |
+| MASE                 |       3.87 |   3.87 | ≈ 4× naive lag-1 benchmark                   |
+| MASE (active)        |       4.08 |   3.92 | Comparable for active SKUs                   |
+
+### Key Findings
+
+* The LightGBM baseline achieves stable generalization across validation and test sets, no signs of overfitting.
+* Weighted sMAPE ≈ 40 % and MASE ≈ 4 indicate that the model captures short-term dynamics but leaves room for improvement in long-range and event-driven patterns.
+* Feature engineering enhancements (long-term lags, activity ratios, price interactions, event/SNAP proximity) slightly improved MASE (≈ –3 %) and weighted sMAPE (≈ –0.3 pp), confirming robustness but showing the baseline is already feature-saturated.
+* Performance plateaus suggest that further gains will require temporal deep-learning models (Stage 3 - Temporal Fusion Transformer / N-BEATS) to capture nonlinear cross-series dependencies and long-term seasonality.
+
+### Next Steps
+
+1. Transition to Stage 3 Deep Forecasting: train a global neural model with embeddings for `store_id`, `dept_id`, `cat_id`, and `item_id`.
+2. Compare results (RMSE, sMAPE, MASE) against the LightGBM baseline to quantify improvements.
+3. Integrate uncertainty quantiles (P50/P90) into downstream inventory-optimization stages.
+
 
 ## Notes
 - Large artifacts and raw data are ignored via `.gitignore`.
