@@ -29,9 +29,9 @@ dist/
 # Data & artifacts
 data/raw/
 data/processed/
-reports/
-models/
-mlruns/
+/reports/
+/models/
+/mlruns/
 
 # Generated configs
 config/encodings.json
