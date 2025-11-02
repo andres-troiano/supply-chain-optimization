@@ -37,6 +37,6 @@ runtime:
   models_dir: models/
 
 subset:
-  enabled: true       # set true to reduce memory footprint
+  enabled: false       # set true to reduce memory footprint
   max_series: 2000     # keep top-K series by volume (0 to disable)
   last_weeks: 156      # keep only last N weeks (0 to disable)

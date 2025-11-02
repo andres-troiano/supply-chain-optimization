@@ -216,14 +216,25 @@ def train_tft(cfg_path: str) -> Dict:
     logger.info("Initialized TFT: hidden_size=%d, heads=%d, dropout=%.2f, lr=%.6f, quantiles=%s",
                 cfg["model"]["hidden_size"], cfg["model"]["attention_head_size"], cfg["model"]["dropout"], float(lr), q)
 
-    callbacks = [
-        EarlyStopping(monitor="val_loss", patience=5, mode="min"),
-        ModelCheckpoint(dirpath=str(models_dir), filename="tft_model", save_top_k=1, monitor="val_loss", mode="min"),
-        LearningRateMonitor(logging_interval="epoch"),
-    ]
-
     # Use a simple CSV logger so LearningRateMonitor can record LR per epoch
     csv_logger = CSVLogger(save_dir=str(reports_dir), name="tft")
+    # Stable run label (e.g., version_0)
+    try:
+        run_label = Path(csv_logger.experiment.log_dir).name
+    except Exception:
+        run_label = None
+    ckpt_dir = models_dir / run_label if run_label else models_dir
+    callbacks = [
+        EarlyStopping(monitor="val_loss", patience=5, mode="min"),
+        ModelCheckpoint(
+            dirpath=str(ckpt_dir),
+            filename="tft_model-{epoch:02d}-{val_loss:.2f}",
+            save_top_k=1,
+            monitor="val_loss",
+            mode="min",
+        ),
+        LearningRateMonitor(logging_interval="epoch"),
+    ]
 
     trainer = pl.Trainer(
         max_epochs=cfg["trainer"]["max_epochs"],
@@ -286,9 +297,15 @@ def train_tft(cfg_path: str) -> Dict:
     except Exception:
         safe_splits = cfg.get("split", {})
 
+    # Artifact filenames with run label
+    forecast_pf_path = reports_dir / (f"forecast_deep_pf_{run_label}.png" if run_label else "forecast_deep_pf.png")
+    forecast_dates_path = reports_dir / (f"forecast_deep_dates_{run_label}.png" if run_label else "forecast_deep_dates.png")
+    residuals_hist_path = reports_dir / (f"residuals_hist_{run_label}.png" if run_label else "residuals_hist.png")
+
     metrics = {
         "best_val_loss": float(trainer.callback_metrics.get("val_loss", np.nan)),
         "checkpoint": str(ckpt),
+        "run_label": run_label,
         "run": {
             "start_time": start_ts,
             "end_time": end_ts,
@@ -307,8 +324,10 @@ def train_tft(cfg_path: str) -> Dict:
             "logger_dir": str(logger_dir) if logger_dir else None,
         },
         "artifacts": {
-            "forecast_plot": str(reports_dir / "forecast_deep.png"),
-            "loss_curves_csv": str(logger_dir / "metrics.csv") if logger_dir else None,
+            "forecast_pf": str(forecast_pf_path),
+            "forecast_dates": str(forecast_dates_path),
+            "residuals_hist": str(residuals_hist_path),
+            "loss_curves_csv": str((logger_dir / "metrics.csv")) if logger_dir else None,
         },
         "env": {
             "torch": torch.__version__,
@@ -332,24 +351,21 @@ def train_tft(cfg_path: str) -> Dict:
         logger.warning("Could not write config snapshot", exc_info=True)
 
     # Plot a sample forecast on validation
-    # replace the predict block
     try:
-        # Request raw outputs for compatibility across PF versions
         ret = tft.predict(val_loader, mode="raw", return_x=True)
-        if isinstance(ret, (tuple, list)):
-            raw_preds, x = ret[0], ret[1]
-        else:
-            raw_preds, x = ret, None
-
-        if x is None:
-            x = next(iter(val_loader))
-
+        raw_preds, x = (ret[0], ret[1]) if isinstance(ret, (tuple, list)) else (ret, next(iter(val_loader)))
         fig = tft.plot_prediction(x, raw_preds, idx=0, add_loss_to_title=True)
+        # Drop empty secondary axis if present
+        if len(fig.axes) > 1 and not fig.axes[1].get_lines():
+            try:
+                fig.delaxes(fig.axes[1])
+            except Exception:
+                fig.axes[1].remove()
         fig.set_size_inches(10, 4)
         plt.tight_layout()
-        fig.savefig(reports_dir / "forecast_deep.png")
+        fig.savefig(forecast_pf_path)
         plt.close(fig)
-        logger.info("Saved sample forecast plot to %s", str(reports_dir / "forecast_deep.png"))
+        logger.info("Saved sample forecast plot to %s", str(forecast_pf_path))
     except Exception:
         logger.warning("Could not generate forecast plot", exc_info=True)
 
