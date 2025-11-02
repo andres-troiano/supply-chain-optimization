@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Dict, List
 
@@ -184,6 +185,7 @@ def make_datasets(cfg: Dict, df: pd.DataFrame):
 
 def train_tft(cfg_path: str) -> Dict:
     cfg = load_config(cfg_path)
+    start_ts = time.time()
     data_cfg = cfg["data"]
     runtime = cfg.get("runtime", {})
     models_dir = Path(runtime.get("models_dir", "models")); models_dir.mkdir(exist_ok=True)
@@ -237,12 +239,97 @@ def train_tft(cfg_path: str) -> Dict:
     trainer.fit(tft, train_dataloaders=train_loader, val_dataloaders=val_loader)
     logger.info("Training finished")
 
-    # Best checkpoint path and export simple metrics placeholder (val loss)
+    # Best checkpoint path and export metrics
     ckpt = callbacks[1].best_model_path
-    metrics = {"best_val_loss": float(trainer.callback_metrics.get("val_loss", np.nan))}
+    end_ts = time.time()
+
+    # Dataset/info introspection
+    ds_info = {}
+    try:
+        ds_df = getattr(training, "data", None)
+        group_cols = cfg["data"]["id_cols_encoded"]
+        if ds_df is not None:
+            ds_info = {
+                "num_series": int(ds_df[group_cols].drop_duplicates().shape[0]) if all(c in ds_df for c in group_cols) else None,
+                "train_rows": int(ds_df.shape[0]),
+                "encoder_length": int(getattr(training, "max_encoder_length", cfg["dataset"]["encoder_length"])) ,
+                "prediction_length": int(getattr(training, "max_prediction_length", cfg["dataset"]["prediction_length"])) ,
+            }
+    except Exception:
+        pass
+
+    # Logger dir/artifacts
+    logger_dir = None
+    try:
+        ld = csv_logger.experiment.log_dir
+        logger_dir = Path(ld) if ld else None
+    except Exception:
+        logger_dir = None
+
+    # Device / precision
+    import torch, lightning
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    precision = cfg["trainer"].get("precision", 32)
+
+    # Early stopping heuristic: finished before max epochs
+    epochs_trained = int(getattr(trainer, "current_epoch", 0)) + 1
+    early_stopped = epochs_trained < int(cfg["trainer"]["max_epochs"])
+
+    # JSON-safe splits (YAML may parse dates)
+    safe_splits = {}
+    try:
+        for k, v in cfg["split"].items():
+            if hasattr(v, "isoformat"):
+                safe_splits[k] = v.isoformat()
+            else:
+                safe_splits[k] = v
+    except Exception:
+        safe_splits = cfg.get("split", {})
+
+    metrics = {
+        "best_val_loss": float(trainer.callback_metrics.get("val_loss", np.nan)),
+        "checkpoint": str(ckpt),
+        "run": {
+            "start_time": start_ts,
+            "end_time": end_ts,
+            "duration_sec": end_ts - start_ts,
+            "device": device,
+            "precision": precision,
+        },
+        "data": {
+            **ds_info,
+            "subset": cfg.get("subset", {}),
+        },
+        "splits": safe_splits,
+        "training": {
+            "epochs_trained": epochs_trained,
+            "early_stopped": early_stopped,
+            "logger_dir": str(logger_dir) if logger_dir else None,
+        },
+        "artifacts": {
+            "forecast_plot": str(reports_dir / "forecast_deep.png"),
+            "loss_curves_csv": str(logger_dir / "metrics.csv") if logger_dir else None,
+        },
+        "env": {
+            "torch": torch.__version__,
+            "lightning": lightning.__version__,
+            "pytorch_forecasting": __import__("pytorch_forecasting").__version__,
+            "numpy": __import__("numpy").__version__,
+        },
+        "config_snapshot_path": str(Path("reports") / "deep_model_config_snapshot.yaml"),
+    }
     with open(reports_dir / "metrics_deep.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, indent=2)
     logger.info("Wrote metrics to %s", str(reports_dir / "metrics_deep.json"))
+
+    # Save config snapshot for reproducibility
+    try:
+        src_cfg_path = Path(cfg_path)
+        dst_cfg_path = Path(metrics["config_snapshot_path"])
+        dst_cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        dst_cfg_path.write_text(Path(cfg_path).read_text(encoding="utf-8"), encoding="utf-8")
+    except Exception:
+        logger.warning("Could not write config snapshot", exc_info=True)
 
     # Plot a sample forecast on validation
     # replace the predict block
