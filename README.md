@@ -44,6 +44,20 @@ python -m src.optimization.run_optimize --mode newsvendor --config config/optimi
 # Multi-period LP (capacity/service constraints)
 python -m src.optimization.run_optimize --mode lp --config config/optimization_config.yaml
 ```
+What we optimize
+- Minimize expected total cost over the horizon: holding cost + shortage (lost-sales) penalty + ordering cost.
+- Decision variables are weekly order quantities per `store × item` that drive inventory via balance equations with lead times.
+
+Key constraints
+- Inventory balance each period with item-specific lead times (lost-sales or backorder variant).
+- Service target: proxy via safety stock from quantiles (e.g., P90−P50) or a fill-rate target.
+- Capacity/budget per week (e.g., total purchase spend ≤ budget) and nonnegativity.
+
+Modes
+- Newsvendor (single-period): per-SKU order-up-to level chosen by the cost-optimal quantile; quick baseline using forecast quantiles (P50/P90). CLI: `--mode newsvendor`.
+- Multi-period LP: deterministic linear program over weeks with order quantities, inventory, and lost sales; uses P50 demand with safety stock from P90−P50 and weekly budget constraints. CLI: `--mode lp`.
+- Scenario-based SP (optional): stochastic program using multiple demand scenarios to minimize expected cost under uncertainty. Not enabled by default in the CLI but supported by the design.
+
 Outputs:
 - `reports/optimization_summary.json`, `reports/optimization_kpis.csv`
 - `reports/cost_vs_service.png`, `reports/optimized_vs_naive.png` (if generated)

@@ -254,8 +254,11 @@ def train_tft(cfg_path: str) -> Dict:
     logger.info("Initialized TFT: hidden_size=%d, heads=%d, dropout=%.2f, lr=%.6f, quantiles=%s",
                 cfg["model"]["hidden_size"], cfg["model"]["attention_head_size"], cfg["model"]["dropout"], float(lr), q)
 
-    # Use a simple CSV logger so LearningRateMonitor can record LR per epoch
-    csv_logger = CSVLogger(save_dir=str(reports_dir), name="tft")
+    # Use a CSV logger with explicit version (timestamp + short UUID)
+    from datetime import datetime
+    import uuid as _uuid
+    run_version = f"{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{_uuid.uuid4().hex[:6]}"
+    csv_logger = CSVLogger(save_dir=str(reports_dir), name="tft", version=run_version)
     # Stable run label (e.g., version_0)
     try:
         run_label = Path(csv_logger.experiment.log_dir).name
@@ -267,7 +270,9 @@ def train_tft(cfg_path: str) -> Dict:
         ModelCheckpoint(
             dirpath=str(ckpt_dir),
             filename="tft_model-{epoch:02d}-{val_loss:.2f}",
-            save_top_k=1,
+            save_top_k=-1,             # keep all epochs
+            save_last=True,            # also write last.ckpt
+            every_n_epochs=1,
             monitor="val_loss",
             mode="min",
         ),
@@ -340,9 +345,25 @@ def train_tft(cfg_path: str) -> Dict:
     forecast_dates_path = reports_dir / (f"forecast_deep_dates_{run_label}.png" if run_label else "forecast_deep_dates.png")
     residuals_hist_path = reports_dir / (f"residuals_hist_{run_label}.png" if run_label else "residuals_hist.png")
 
+    # Collect checkpoints and best epoch
+    all_ckpts = []
+    try:
+        all_ckpts = sorted(str(p) for p in (ckpt_dir.glob("tft_model-*.ckpt") if 'ckpt_dir' in locals() else models_dir.glob("tft_model-*.ckpt")))
+        last_ckpt = str((ckpt_dir / "last.ckpt")) if 'ckpt_dir' in locals() and (ckpt_dir / "last.ckpt").exists() else None
+    except Exception:
+        last_ckpt = None
+    import re
+    best_epoch = None
+    try:
+        m = re.search(r"tft_model-(\d+)-", Path(ckpt).name)
+        best_epoch = int(m.group(1)) if m else None
+    except Exception:
+        pass
+
     metrics = {
         "best_val_loss": float(trainer.callback_metrics.get("val_loss", np.nan)),
         "checkpoint": str(ckpt),
+        "best_epoch": best_epoch,
         "run_label": run_label,
         "run": {
             "start_time": start_ts,
@@ -366,6 +387,8 @@ def train_tft(cfg_path: str) -> Dict:
             "forecast_dates": str(forecast_dates_path),
             "residuals_hist": str(residuals_hist_path),
             "loss_curves_csv": str((logger_dir / "metrics.csv")) if logger_dir else None,
+            "checkpoints": all_ckpts,
+            "last_ckpt": last_ckpt,
         },
         "env": {
             "torch": torch.__version__,
