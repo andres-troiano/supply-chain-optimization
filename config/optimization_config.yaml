@@ -1,0 +1,33 @@
+mode: "lp"           # newsvendor | lp
+horizon_weeks: 8
+lead_times_default: 1
+
+economics:
+  holding_cost_per_unit: 0.15
+  shortage_penalty_per_unit: 2.00
+  unit_cost_per_unit: 1.00
+  lost_sales: true
+
+service:
+  target_type: "fill_rate"    # "fill_rate" | "cycle"
+  target_value: 0.95
+  safety_stock_alpha: 0.90
+  use_quantiles: true
+
+capacity:
+  budget_per_week: 50000      # null for no budget
+  warehouse_volume_cap: null
+
+forecasts:
+  path_quantiles: null        # e.g., data/forecasts/quantiles.parquet (sku, store, week, p50, p90)
+  path_samples: null
+
+sets:
+  skus: null                  # optional CSV with column item_id
+  stores: null
+
+solver:
+  backend: "pulp"        # "pulp" | "ortools"
+  time_limit_sec: 120
+  mip_gap: 0.01
+

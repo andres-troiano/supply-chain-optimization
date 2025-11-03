@@ -24,10 +24,29 @@ supply-chain/
 │   └── models/
 │       ├── train_lightgbm.py
 │       └── evaluate_forecast.py
+│   └── optimization/
+│       ├── data_interface.py
+│       ├── newsvendor.py
+│       ├── lp_multi_period.py
+│       ├── reporting.py
+│       └── run_optimize.py
 │       └── train_tft.py
 ├── requirements.txt
 └── README.md
 ```
+## Stage 4 - Inventory Optimization
+
+Prepare config in `config/optimization_config.yaml`, then run:
+```bash
+# Newsvendor (per-SKU)
+python -m src.optimization.run_optimize --mode newsvendor --config config/optimization_config.yaml
+
+# Multi-period LP (capacity/service constraints)
+python -m src.optimization.run_optimize --mode lp --config config/optimization_config.yaml
+```
+Outputs:
+- `reports/optimization_summary.json`, `reports/optimization_kpis.csv`
+- `reports/cost_vs_service.png`, `reports/optimized_vs_naive.png` (if generated)
 
 ## Quick start
 
