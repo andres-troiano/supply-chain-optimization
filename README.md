@@ -34,33 +34,6 @@ supply-chain/
 ├── requirements.txt
 └── README.md
 ```
-## Stage 4 - Inventory Optimization
-
-Prepare config in `config/optimization_config.yaml`, then run:
-```bash
-# Newsvendor (per-SKU)
-python -m src.optimization.run_optimize --mode newsvendor --config config/optimization_config.yaml
-
-# Multi-period LP (capacity/service constraints)
-python -m src.optimization.run_optimize --mode lp --config config/optimization_config.yaml
-```
-What we optimize
-- Minimize expected total cost over the horizon: holding cost + shortage (lost-sales) penalty + ordering cost.
-- Decision variables are weekly order quantities per `store × item` that drive inventory via balance equations with lead times.
-
-Key constraints
-- Inventory balance each period with item-specific lead times (lost-sales or backorder variant).
-- Service target: proxy via safety stock from quantiles (e.g., P90−P50) or a fill-rate target.
-- Capacity/budget per week (e.g., total purchase spend ≤ budget) and nonnegativity.
-
-Modes
-- Newsvendor (single-period): per-SKU order-up-to level chosen by the cost-optimal quantile; quick baseline using forecast quantiles (P50/P90). CLI: `--mode newsvendor`.
-- Multi-period LP: deterministic linear program over weeks with order quantities, inventory, and lost sales; uses P50 demand with safety stock from P90−P50 and weekly budget constraints. CLI: `--mode lp`.
-- Scenario-based SP (optional): stochastic program using multiple demand scenarios to minimize expected cost under uncertainty. Not enabled by default in the CLI but supported by the design.
-
-Outputs:
-- `reports/optimization_summary.json`, `reports/optimization_kpis.csv`
-- `reports/cost_vs_service.png`, `reports/optimized_vs_naive.png` (if generated)
 
 ## Quick start
 
@@ -170,6 +143,48 @@ Artifacts:
 - `config/data_config.yaml` for dataset and split basics.
 - `config/model_config.yaml` for horizon, features, and model params.
 
+## Stage 3 - Deep forecasting (TFT)
+
+Train a Temporal Fusion Transformer over all series:
+```bash
+python -m src.models.train_tft --config config/deep_model_config.yaml --log-level INFO
+```
+
+Artifacts:
+- Model checkpoint: `models/tft_model.ckpt` (managed by trainer)
+- Reports: `reports/metrics_deep.json`, `reports/forecast_deep.png`
+
+## Stage 4 - Inventory Optimization
+
+Prepare config in `config/optimization_config.yaml`, then run:
+```bash
+# Newsvendor (per-SKU)
+python -m src.optimization.run_optimize --mode newsvendor --config config/optimization_config.yaml
+
+# Multi-period LP (capacity/service constraints)
+python -m src.optimization.run_optimize --mode lp --config config/optimization_config.yaml
+```
+What we optimize
+- Minimize expected total cost over the horizon: holding cost + shortage (lost-sales) penalty + ordering cost.
+- Decision variables are weekly order quantities per `store × item` that drive inventory via balance equations with lead times.
+
+Key constraints
+- Inventory balance each period with item-specific lead times (lost-sales or backorder variant).
+- Service target: proxy via safety stock from quantiles (e.g., P90−P50) or a fill-rate target.
+- Capacity/budget per week (e.g., total purchase spend ≤ budget) and nonnegativity.
+
+Modes
+- Newsvendor (single-period): per-SKU order-up-to level chosen by the cost-optimal quantile; quick baseline using forecast quantiles (P50/P90). CLI: `--mode newsvendor`.
+- Multi-period LP: deterministic linear program over weeks with order quantities, inventory, and lost sales; uses P50 demand with safety stock from P90−P50 and weekly budget constraints. CLI: `--mode lp`.
+- Scenario-based SP (optional): stochastic program using multiple demand scenarios to minimize expected cost under uncertainty. Not enabled by default in the CLI but supported by the design.
+
+Outputs:
+- `reports/optimization_summary.json`, `reports/optimization_kpis.csv`
+- `reports/cost_vs_service.png`, `reports/optimized_vs_naive.png` (if generated)
+
+## Notes
+- Large artifacts and raw data are ignored via `.gitignore`.
+
 ## Results - Baseline Model (LightGBM)
 
 A global LightGBM regressor was trained over all `store × item` series using lag, rolling, calendar, and price-based features generated in Stage 1.
@@ -196,21 +211,6 @@ Additional advanced features (e.g., activity indicators, price–sales interacti
 1. Transition to Stage 3 Deep Forecasting: train a global neural model with embeddings for `store_id`, `dept_id`, `cat_id`, and `item_id`.
 2. Compare results (RMSE, sMAPE, MASE) against the LightGBM baseline to quantify improvements.
 3. Integrate uncertainty quantiles (P50/P90) into downstream inventory-optimization stages.
-
-
-## Stage 3 - Deep forecasting (TFT)
-
-Train a Temporal Fusion Transformer over all series:
-```bash
-python -m src.models.train_tft --config config/deep_model_config.yaml --log-level INFO
-```
-
-Artifacts:
-- Model checkpoint: `models/tft_model.ckpt` (managed by trainer)
-- Reports: `reports/metrics_deep.json`, `reports/forecast_deep.png`
-
-## Notes
-- Large artifacts and raw data are ignored via `.gitignore`.
  
 ### Dataset usage
 - This project references the M5 Forecasting (Accuracy) dataset hosted on Kaggle. You must accept the competition terms on Kaggle and comply with their license and usage policies. Do not redistribute the raw data in this repository. Place the CSVs locally under `data/raw/` for personal or authorized use only.
