@@ -154,6 +154,12 @@ Artifacts:
 - Model checkpoint: `models/tft_model.ckpt` (managed by trainer)
 - Reports: `reports/metrics_deep.json`, `reports/forecast_deep.png`
 
+Generate plots (evaluation):
+```bash
+python -m src.models.evaluate_tft --config config/deep_model_config.yaml --log-level INFO
+```
+Saves to `reports/`: `forecast_deep_pf_*.png`, `forecast_deep_dates_*.png`, `loss_curves_*.png`, `residuals_hist_*.png`.
+
 ## Stage 4 - Inventory Optimization
 
 Prepare config in `config/optimization_config.yaml`, then run:

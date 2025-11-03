@@ -40,7 +40,20 @@ def resolve_checkpoint(reports_dir: Path, models_dir: Path) -> Path:
 
 
 def pick_logger_metrics_csv(reports_dir: Path) -> Path | None:
-    candidates = sorted((reports_dir / "tft").glob("version_*/metrics.csv"))
+    # Prefer exact logger_dir from metrics_deep.json if present
+    md = reports_dir / "metrics_deep.json"
+    if md.exists():
+        try:
+            m = json.loads(md.read_text())
+            p = m.get("training", {}).get("logger_dir")
+            if p:
+                cand = Path(p) / "metrics.csv"
+                if cand.exists():
+                    return cand
+        except Exception:
+            pass
+    # Fallback: accept any subfolder name under reports/tft/*/metrics.csv
+    candidates = sorted((reports_dir / "tft").glob("*/metrics.csv"))
     return candidates[-1] if candidates else None
 
 
@@ -175,12 +188,25 @@ def plot_loss_curves(reports_dir: Path, out_path: Path) -> None:
     if not csv_path or not csv_path.exists():
         logger.warning("No metrics CSV found at %s", str(csv_path))
         return
-    metrics = pd.read_csv(csv_path)
+    df = pd.read_csv(csv_path)
+
+    # Train: prefer epoch-level; else last step per epoch
+    tr = pd.DataFrame(columns=["epoch", "train"])
+    if "train_loss_epoch" in df and df["train_loss_epoch"].notna().any():
+        tr = df[df["train_loss_epoch"].notna()][["epoch", "train_loss_epoch"]].rename(columns={"train_loss_epoch": "train"})
+    elif "train_loss_step" in df and df["train_loss_step"].notna().any():
+        tr = df[df["train_loss_step"].notna()].groupby("epoch", as_index=False)["train_loss_step"].last().rename(columns={"train_loss_step": "train"})
+
+    # Val if present
+    va = pd.DataFrame(columns=["epoch", "val"])
+    if "val_loss" in df and df["val_loss"].notna().any():
+        va = df[df["val_loss"].notna()][["epoch", "val_loss"]].rename(columns={"val_loss": "val"})
+
     plt.figure(figsize=(8, 4))
-    if "train_loss_epoch" in metrics:
-        plt.plot(metrics["epoch"], metrics["train_loss_epoch"], label="train_loss")
-    if "val_loss" in metrics:
-        plt.plot(metrics["epoch"], metrics["val_loss"], label="val_loss")
+    if not tr.empty:
+        plt.plot(tr["epoch"], tr["train"], label="train_loss")
+    if not va.empty:
+        plt.plot(va["epoch"], va["val"], label="val_loss")
     plt.xlabel("epoch"); plt.ylabel("loss"); plt.title("Train/Val Loss"); plt.legend(); plt.tight_layout()
     plt.savefig(out_path)
     plt.close()
