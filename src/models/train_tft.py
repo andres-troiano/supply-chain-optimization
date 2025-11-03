@@ -21,6 +21,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Hint for Tensor Cores (A100, etc.): speed up float32 matmul
+try:
+    import torch
+    torch.set_float32_matmul_precision("high")
+except Exception:
+    pass
+
 
 def load_config(path: str) -> Dict:
     with open(path, "r", encoding="utf-8") as f:
@@ -123,6 +130,26 @@ def make_datasets(cfg: Dict, df: pd.DataFrame):
     for c in real_cols:
         if pd.api.types.is_numeric_dtype(df[c]):
             df[c] = df[c].astype("float32")
+    # Replace inf with NaN then impute (per-column to avoid shape/key mismatch)
+    for c in real_cols:
+        if c in df.columns:
+            df[c] = df[c].replace([np.inf, -np.inf], np.nan)
+    # Impute missing reals (e.g., leading lags) and add missingness indicators
+    real_impute_cols = [c for c in (time_varying_known_reals + time_varying_unknown_reals) if c in df.columns and c not in (data_cfg["target_col"], "time_idx")]
+    for c in real_impute_cols:
+        na_mask = df[c].isna()
+        if na_mask.any():
+            ind_col = f"{c}_isna"
+            df[ind_col] = na_mask.astype("float32")
+            # groupwise forward fill, then zeros for remaining heads
+            df[c] = (
+                df.groupby(data_cfg["id_cols_encoded"], observed=True)[c]
+                  .transform(lambda s: s.ffill())
+                  .fillna(0.0)
+                  .astype("float32")
+            )
+            if ind_col not in time_varying_known_reals:
+                time_varying_known_reals.append(ind_col)
     # Workaround for NumPy 2.0 / torch.as_tensor issue on scalar float32: cast target to float64
     df[data_cfg["target_col"]] = df[data_cfg["target_col"]].astype("float64")
 
@@ -140,7 +167,7 @@ def make_datasets(cfg: Dict, df: pd.DataFrame):
         )
 
     # Training dataset
-    logger.info("Building TimeSeriesDataSet (this can take a while)...")
+    logger.info("Building TimeSeriesDataSet...")
     # Materialize split frames with a defined index
     train_df = df.loc[train_mask].reset_index(drop=True).copy()
     valid_df = df.loc[valid_mask].reset_index(drop=True).copy()
@@ -172,10 +199,21 @@ def make_datasets(cfg: Dict, df: pd.DataFrame):
         int(df[data_cfg["id_cols_encoded"]].drop_duplicates().shape[0])
     )
 
-    validation = TimeSeriesDataSet.from_dataset(training, valid_df.copy(), predict=False, stop_randomization=True)
+    # Validation: use global window that guarantees encoder history exists; evaluate (predict=False)
+    enc_len = int(ds_cfg["encoder_length"])
+    train_end_idx = int(train_df["time_idx"].max())
+    min_idx = train_end_idx - enc_len + 1
+    val_window_df = df[df["time_idx"] >= min_idx].copy()
+    validation = TimeSeriesDataSet.from_dataset(
+        training,
+        val_window_df,
+        predict=False,
+        stop_randomization=True,
+        min_encoder_length=max(4, enc_len // 2),
+    )
 
-    train_loader = training.to_dataloader(train=True, batch_size=cfg["trainer"]["batch_size"], num_workers=cfg["trainer"].get("num_workers", 0))
-    val_loader = validation.to_dataloader(train=False, batch_size=cfg["trainer"]["batch_size"], num_workers=cfg["trainer"].get("num_workers", 0))
+    train_loader = training.to_dataloader(train=True, batch_size=cfg["trainer"]["batch_size"], num_workers=cfg["trainer"].get("num_workers", 0), persistent_workers=True, pin_memory=True,)
+    val_loader = validation.to_dataloader(train=False, batch_size=cfg["trainer"]["batch_size"], num_workers=cfg["trainer"].get("num_workers", 0), persistent_workers=True, pin_memory=True,)
     try:
         logger.info("Dataloaders: train_batches=%d, val_batches=%d", len(train_loader), len(val_loader))
     except Exception:

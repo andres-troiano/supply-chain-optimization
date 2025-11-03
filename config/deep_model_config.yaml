@@ -19,11 +19,11 @@ dataset:
   time_varying_unknown_reals: [weekly_sales, lag_1, lag_2, lag_4, lag_8, lag_12, lag_26, lag_52, rolling_mean_4, rolling_mean_12, rolling_mean_26, rolling_mean_52, price_change_rate, dept_roll_mean_4, dept_roll_mean_12, store_roll_mean_4, store_roll_mean_12]
 
 trainer:
-  max_epochs: 10
-  batch_size: 256
+  max_epochs: 20
+  batch_size: 128
   gradient_clip_val: 0.1
-  num_workers: 2
-  precision: 32
+  num_workers: 8
+  precision: "bf16-mixed"
 
 model:
   hidden_size: 64
@@ -37,6 +37,6 @@ runtime:
   models_dir: models/
 
 subset:
-  enabled: false       # set true to reduce memory footprint
-  max_series: 2000     # keep top-K series by volume (0 to disable)
+  enabled: true       # set true to reduce memory footprint
+  max_series: 30000     # keep top-K series by volume (0 to disable)
   last_weeks: 156      # keep only last N weeks (0 to disable)
