@@ -1,0 +1,44 @@
+data:
+  parquet: data/processed/m5_weekly.parquet
+  date_col: week_start_date
+  time_index: wm_yr_wk
+  target_col: weekly_sales
+  id_cols: [store_id, item_id]
+  id_cols_encoded: [store_id_id, item_id_id]
+
+split:
+  train_end: "2014-04-01"
+  val_weeks: 12
+  test_weeks: 8
+
+dataset:
+  encoder_length: 56
+  prediction_length: 8
+  time_varying_known_reals: [avg_price, snap_flag]
+  time_varying_known_categoricals: [weekofyear]
+  time_varying_unknown_reals: [weekly_sales]
+  static_categoricals: [store_id_id, item_id_id]
+
+trainer:
+  max_epochs: 30
+  gradient_clip_val: 0.1
+  precision: "16-mixed"
+  accelerator: auto
+  devices: 1
+  num_workers: 2
+  batch_size: 128
+
+model:
+  learning_rate: 0.001
+  hidden_size: 64
+  dropout: 0.1
+  loss_quantiles: [0.1, 0.5, 0.9]
+
+runtime:
+  logs_dir: reports
+  models_dir: models
+  run_label: null
+
+subset:
+  last_weeks: null
+  max_series: null

@@ -160,6 +160,27 @@ python -m src.models.evaluate_tft --config config/deep_model_config.yaml --log-l
 ```
 Saves to `reports/`: `forecast_deep_pf_*.png`, `forecast_deep_dates_*.png`, `loss_curves_*.png`, `residuals_hist_*.png`.
 
+## Stage 3b - Deep forecasting (DeepAR)
+
+Train a probabilistic DeepAR model over the same dataset/splits used by TFT.
+```bash
+python -m src.models.train_deepar --config config/deepar_config.yaml --log-level INFO
+```
+
+Artifacts:
+- Models: `models/<run>/deepar_model-*.ckpt` (best/last) and `models/<run>/deepar_model.pt`
+- Logs: `reports/deepar/<run>/metrics.csv`
+- Reports: `reports/metrics_deepar.json`, `reports/forecast_deepar.png` (or suffixed with run label)
+
+Evaluate and plot a sample forecast:
+```bash
+python -m src.models.evaluate_deepar --config config/deepar_config.yaml --log-level INFO
+```
+
+Notes:
+- Uses the same `TimeSeriesDataSet` construction as TFT for consistent splits and features.
+- Produces calibrated quantiles (e.g., P10/P50/P90) for downstream inventory optimization.
+
 ## Stage 4 - Inventory Optimization
 
 Prepare config in `config/optimization_config.yaml`, then run:
