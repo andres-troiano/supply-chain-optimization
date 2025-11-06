@@ -226,28 +226,32 @@ def train_deepar(cfg_path: str) -> Dict:
     df[data_cfg["date_col"]] = pd.to_datetime(df[data_cfg["date_col"]])
     logger.info("Loaded parquet %s → rows=%d, cols=%d", data_cfg["parquet"], df.shape[0], df.shape[1])
 
-    # Ensure continuous weekly frequency per series (prevents DeepAR shape mismatches)
     id_cols = data_cfg["id_cols_encoded"]
     date_col = data_cfg["date_col"]
 
-    def _enforce_continuous_weekly(g: pd.DataFrame) -> pd.DataFrame:
-        gg = g.set_index(date_col).asfreq("W-MON")  # adjust anchor if needed
-        # Fill numerics with ffill then 0.0; categoricals/objects only ffill
-        num_cols = gg.select_dtypes(include=["number"]).columns
-        non_num_cols = gg.columns.difference(num_cols)
-        if len(num_cols) > 0:
-            gg[num_cols] = gg[num_cols].ffill().fillna(0.0)
-        if len(non_num_cols) > 0:
-            gg[non_num_cols] = gg[non_num_cols].ffill()
-        return gg.reset_index()
+    logger.info("Checking for irregular weekly gaps by date...")
 
-    df = df.sort_values(id_cols + [date_col])
-    df = (
-        df.groupby(id_cols, group_keys=False)
-          .apply(_enforce_continuous_weekly)
-          .reset_index(drop=True)
+    # Compute gaps in days (should be multiples of 7 for weekly data)
+    def _has_gaps(x):
+        diffs = np.diff(np.sort(x.view("int64"))) // (1e9 * 60 * 60 * 24)  # convert ns → days
+        return np.any(diffs > 7.5)  # tolerate 1-day drift due to calendar alignment
+
+    irregular_flags = (
+        df.groupby(id_cols)[date_col]
+        .apply(lambda x: _has_gaps(x.values))
     )
-    logger.info("Enforced continuous weekly frequency per series → rows=%d", len(df))
+    bad_ids = irregular_flags[irregular_flags].index
+    logger.info("Found %d irregular series → dropping them", len(bad_ids))
+
+    if len(bad_ids) > 0:
+        if len(id_cols) == 1:
+            df = df[~df[id_cols[0]].isin(bad_ids)]
+        else:
+            bad_df = pd.DataFrame(list(bad_ids), columns=id_cols)
+            df = df.merge(bad_df, on=id_cols, how="outer", indicator=True)
+            df = df[df["_merge"] == "left_only"].drop(columns="_merge")
+
+    logger.info("After dropping irregular series → rows=%d", len(df))
 
     training, train_loader, val_loader = make_datasets(cfg, df)
 

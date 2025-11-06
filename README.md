@@ -235,9 +235,9 @@ Additional advanced features (e.g., activity indicators, price–sales interacti
 
 ### Next Steps
 
-1. Transition to Stage 3 Deep Forecasting: train a global neural model with embeddings for `store_id`, `dept_id`, `cat_id`, and `item_id`.
-2. Compare results (RMSE, sMAPE, MASE) against the LightGBM baseline to quantify improvements.
-3. Integrate uncertainty quantiles (P50/P90) into downstream inventory-optimization stages.
+- Train TFT end-to-end on GPU (full dataset) and verify artifacts: loss curves, sample forecasts, and best/last checkpoints recorded in `reports/metrics_deep.json` (with `run_label`).
+- Stabilize and train DeepAR: keep fixed encoder lengths, set `drop_last=True`, handle irregular weekly series (ffill numerics only), tune batch size if needed; export `reports/metrics_deepar.json` and forecast plots.
+- Wire forecasts into Stage 4: use P50/P90 from LightGBM/TFT/DeepAR in Newsvendor and LP runs; produce `optimization_kpis.csv` and cost–service plots.
  
 ### Dataset usage
 - This project references the M5 Forecasting (Accuracy) dataset hosted on Kaggle. You must accept the competition terms on Kaggle and comply with their license and usage policies. Do not redistribute the raw data in this repository. Place the CSVs locally under `data/raw/` for personal or authorized use only.
