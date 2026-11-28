@@ -8,11 +8,14 @@ economics:
   unit_cost_per_unit: 1.00
   lost_sales: true
 
+# M2: service targets are descriptive post-solve metrics only.
+# use_quantiles / enforce_service_constraint are rejected by the LP solver.
 service:
-  target_type: "fill_rate"    # "fill_rate" | "cycle"
-  target_value: 0.95
-  safety_stock_alpha: 0.90
-  use_quantiles: true
+  target_type: "fill_rate"    # descriptive label only in M2
+  target_value: 0.95          # not enforced as an LP constraint
+  safety_stock_alpha: 0.90    # unused in M2 LP
+  use_quantiles: false        # must remain false for M2
+  enforce_service_constraint: false
 
 capacity:
   budget_per_week: 50000      # null for no budget
@@ -31,3 +34,6 @@ solver:
   time_limit_sec: 120
   mip_gap: 0.01
 
+# Default LP output path for M2 (avoids overwriting historical reports/)
+runtime:
+  logs_dir: "reports/m2_inventory_correctness"
