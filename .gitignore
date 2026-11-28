@@ -41,3 +41,5 @@ config/encodings.json
 
 overview.md
 stage*.md
+
+/docs

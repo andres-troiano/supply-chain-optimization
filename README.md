@@ -31,17 +31,21 @@ supply-chain/
 │       ├── reporting.py
 │       └── run_optimize.py
 │       └── train_tft.py
-├── requirements.txt
+├── pyproject.toml
+├── uv.lock
 └── README.md
 ```
 
 ## Quick start
 
-1) Python environment
+1) Python environment (default stack: data + LightGBM + PuLP; no deep learning)
 ```bash
-python3 -m venv .venv
+uv sync
 source .venv/bin/activate
-pip install -r requirements.txt
+```
+Optional Stage 3 deep-learning extras (Torch / Lightning / pytorch-forecasting):
+```bash
+uv sync --extra deep
 ```
 
 2) Data
