@@ -92,9 +92,11 @@ def demand_derived_case_upper_bound(sku: DiscreteSKUSpec, t: int, n_periods: int
     """Finite U when no purchasing budget is configured for period t.
 
     Orders arriving at a = t + lead_time can only serve demand in periods a..T-1.
-    With c>0 and h>0, ordering more cases than needed to cover that remaining
-    demand is never optimal; ceil(remaining_demand / b) is a valid non-Big-M bound
-    for optimization. Documented as a modeling bound, not a budget-derived U.
+    Under supported costs (c>0, h>0), a finite demand horizon, no terminal salvage,
+    and no inventory-state constraints that reward leftover stock, ordering more
+    cases than needed to cover remaining servable demand cannot improve the
+    objective. ceil(remaining_demand / b) is therefore an optimality-preserving
+    finite bound — not budget-derived, and not an unboundedness / dual-ray claim.
     """
     lt = int(sku.lead_time)
     arrive = t + lt
