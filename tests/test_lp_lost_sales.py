@@ -304,7 +304,7 @@ def test_h_lost_sales_upper_bound():
         sku_id="Ub",
         demand=[4.0],
         unit_cost=10.0,
-        holding_cost=0.0,
+        holding_cost=0.01,  # supported domain requires h > 0
         shortage_penalty=1.0,  # cheaper to lose than buy
         lead_time=0,
     )
@@ -313,6 +313,22 @@ def test_h_lost_sales_upper_bound():
     row = res.decisions.iloc[0]
     _approx(row["q"], 0.0)
     _approx(row["L"], 4.0)  # L <= D, at bound
+
+
+def test_h_rejects_nonpositive_holding():
+    with pytest.raises(ValueError, match="holding_cost must be strictly positive"):
+        validate_instance(
+            [
+                SKUSpec(
+                    sku_id="bad_h",
+                    demand=[1.0],
+                    unit_cost=1.0,
+                    holding_cost=0.0,
+                    shortage_penalty=1.0,
+                )
+            ],
+            1,
+        )
 
 
 def test_h_invalid_negative_inputs():
@@ -377,7 +393,7 @@ def test_h_lead_time_zero_same_period_availability():
 
 
 def test_work_conserving_when_costs_positive():
-    """With h>0 and p>0, simultaneous I>0 and L>0 is suboptimal."""
+    """With h>0, simultaneous I>0 and L>0 is suboptimal (single period)."""
     sku = SKUSpec(
         sku_id="WC",
         demand=[5.0],
@@ -392,3 +408,51 @@ def test_work_conserving_when_costs_positive():
     row = res.decisions.iloc[0]
     # Optimal: order 3, I=0, L=0 (or equivalent work-conserving)
     assert not (row["I"] > TOL and row["L"] > TOL)
+
+
+def test_work_conserving_multi_period_regression():
+    """Multi-period: fixed arrivals admit a work-conserving trajectory with
+    I*_t = max(0, I*_{t-1}+A_t-D_t), L*_t = max(0, D_t-I*_{t-1}-A_t).
+    Optimal LP solution under h>0 must match that path for the chosen orders.
+    """
+    sku = SKUSpec(
+        sku_id="WC_MP",
+        demand=[5.0, 0.0, 8.0, 2.0],
+        unit_cost=1.0,
+        holding_cost=0.5,
+        shortage_penalty=4.0,
+        lead_time=0,
+        initial_inventory=3.0,
+    )
+    # Tight early budget forces some lost sales, then spare budget later.
+    res = solve_lost_sales_lp(
+        [sku], n_periods=4, budget_per_period=[2.0, 10.0, 10.0, 10.0]
+    )
+    assert res.success
+    dec = res.decisions.sort_values("period")
+    # Reconstruct work-conserving path from solved arrivals
+    I_star = []
+    L_star = []
+    prev = 3.0
+    for _, row in dec.iterrows():
+        avail = prev + float(row["arrivals"]) - float(row["demand"])
+        if avail >= 0:
+            I_star.append(avail)
+            L_star.append(0.0)
+            prev = avail
+        else:
+            I_star.append(0.0)
+            L_star.append(-avail)
+            prev = 0.0
+    for i, (_, row) in enumerate(dec.iterrows()):
+        _approx(float(row["I"]), I_star[i])
+        _approx(float(row["L"]), L_star[i])
+        assert not (float(row["I"]) > TOL and float(row["L"]) > TOL)
+    # Horizon identity: sum L = I_T - I_0 - sum A + sum D
+    # (from summing balances with work-conserving / any feasible trajectory)
+    I0 = 3.0
+    sum_L = float(dec["L"].sum())
+    sum_A = float(dec["arrivals"].sum())
+    sum_D = float(dec["demand"].sum())
+    I_T = float(dec.iloc[-1]["I"])
+    _approx(sum_L, I_T - I0 - sum_A + sum_D)

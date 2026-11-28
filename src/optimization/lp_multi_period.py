@@ -77,6 +77,16 @@ def _as_budget_list(budget: BudgetSpec, n_periods: int) -> Optional[List[Optiona
 
 
 def validate_instance(skus: Sequence[SKUSpec], n_periods: int) -> None:
+    """Validate instance inputs for the supported M2 LP domain.
+
+    Work-conserving optimality (documented in the M2 report) requires:
+      - strictly positive holding cost h_i > 0
+      - nonnegative shortage penalty p_i >= 0
+      - no inventory-state constraints that force simultaneous I>0 and L>0
+        (safety-stock / service constraints are rejected separately)
+    Unit purchasing costs must be nonnegative. Zero holding cost is rejected so
+    the solver cannot silently operate outside the documented guarantee.
+    """
     if n_periods <= 0:
         raise ValueError("n_periods must be positive")
     if not skus:
@@ -88,13 +98,15 @@ def validate_instance(skus: Sequence[SKUSpec], n_periods: int) -> None:
             raise ValueError(f"{s.sku_id}: lead_time must be nonnegative")
         if s.initial_inventory < 0:
             raise ValueError(f"{s.sku_id}: initial_inventory must be nonnegative")
-        for name, val in (
-            ("unit_cost", s.unit_cost),
-            ("holding_cost", s.holding_cost),
-            ("shortage_penalty", s.shortage_penalty),
-        ):
-            if val < 0:
-                raise ValueError(f"{s.sku_id}: {name} must be nonnegative")
+        if s.unit_cost < 0:
+            raise ValueError(f"{s.sku_id}: unit_cost must be nonnegative")
+        if s.holding_cost <= 0:
+            raise ValueError(
+                f"{s.sku_id}: holding_cost must be strictly positive (supported M2 domain "
+                "for work-conserving optimality). Zero/negative holding is out of scope."
+            )
+        if s.shortage_penalty < 0:
+            raise ValueError(f"{s.sku_id}: shortage_penalty must be nonnegative")
         for d in s.demand:
             if d < 0:
                 raise ValueError(f"{s.sku_id}: demand values must be nonnegative")
@@ -434,6 +446,15 @@ def validate_solution(
             f"objective mismatch: reported={reported_objective}, recomputed={recomputed}"
         )
 
+    # Under supported assumptions (h>0, no inventory-state constraints), optimal
+    # solutions are work-conserving: no simultaneous positive I and L.
+    for _, row in decisions.iterrows():
+        if float(row["I"]) > tol and float(row["L"]) > tol:
+            errors.append(
+                f"non-work-conserving state at {row['sku_id']},t={int(row['period'])}: "
+                f"I={row['I']}, L={row['L']}"
+            )
+
     return {"ok": len(errors) == 0, "errors": errors, "recomputed_objective": recomputed}
 
 
@@ -449,9 +470,11 @@ def compute_service_metrics(decisions: pd.DataFrame) -> Dict[str, Any]:
 
     stockout_periods = int((decisions["L"] > TOL).sum())
     total_periods = int(len(decisions))
-    # Cycle service level (deterministic planning proxy): share of SKU-periods with no stockout.
-    # This is NOT a probabilistic cycle-service guarantee.
-    cycle_service_proxy = 1.0 - (stockout_periods / total_periods if total_periods else 0.0)
+    # Fraction of SKU-periods with zero lost sales. Preferred name:
+    # stockout_free_period_rate. Not a probabilistic cycle-service level.
+    stockout_free_period_rate = (
+        1.0 - (stockout_periods / total_periods) if total_periods else None
+    )
 
     by_sku = []
     for sid, g in decisions.groupby("sku_id"):
@@ -474,11 +497,12 @@ def compute_service_metrics(decisions: pd.DataFrame) -> Dict[str, Any]:
         "total_fulfilled": fulfilled,
         "total_lost_sales": lost,
         "stockout_periods": stockout_periods,
-        "cycle_service_level_proxy": cycle_service_proxy,
+        "stockout_free_period_rate": stockout_free_period_rate,
         "note": (
             "Deterministic planning KPIs only. Fill rate = fulfilled/demand "
-            "(None if demand=0). Cycle service proxy = fraction of SKU-periods "
-            "with zero lost sales — not a probabilistic service guarantee."
+            "(None if demand=0). stockout_free_period_rate = fraction of "
+            "SKU-periods with zero lost sales — not a probabilistic cycle "
+            "service level."
         ),
         "by_sku": by_sku,
     }
